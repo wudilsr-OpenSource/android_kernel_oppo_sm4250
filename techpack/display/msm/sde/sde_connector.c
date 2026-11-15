@@ -825,7 +825,7 @@ static wait_queue_head_t hbm_notify_task_wq;
 static atomic_t hbm_task_task_wakeup = ATOMIC_INIT(0);
 static void hbm_notify_init(void);
 int hbm_delay_off = 0;
-extern dsi_hbm_off_delay(int delay);
+extern int dsi_hbm_off_delay(int delay);
 extern bool oplus_first_vid;
 extern int oplus_aod_mode;
 
