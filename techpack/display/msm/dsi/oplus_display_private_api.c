@@ -3382,8 +3382,8 @@ static ssize_t oplus_display_get_aod_area(struct device *dev,
 static ssize_t oplus_display_set_aod_area(struct device *dev,
 	struct device_attribute *attr, const char *buf, size_t count)
 {
-	const u32 buf_temp_size = 256;
-	char buf_temp[buf_temp_size];
+	char buf_temp[256];
+	const u32 buf_temp_size = (u32)sizeof(buf_temp);
 
 	memset(buf_temp, 0, buf_temp_size);
 	if (count <= buf_temp_size) {
@@ -3406,8 +3406,8 @@ static ssize_t oplus_display_get_video(struct device *dev,
 static ssize_t oplus_display_set_video(struct device *dev,
 	struct device_attribute *attr, const char *buf, size_t count)
 {
-	const u32 buf_temp_size = 10;
-	char buf_temp[buf_temp_size];
+	char buf_temp[10];
+	const u32 buf_temp_size = (u32)sizeof(buf_temp);
 
 	memset(buf_temp, 0, buf_temp_size);
 	if (count <= buf_temp_size) {
