@@ -14,9 +14,9 @@ static char *flow_buf = NULL;
 static char *flow_buf_curr = NULL;
 static int flow_index=0;
 static int stage_start=0;
-static const int flow_size = 16;
-static const int stage_brief_size = 64;
-static const int stage_total_size = stage_brief_size*flow_size;
+#define FLOW_SIZE        16
+#define STAGE_BRIEF_SIZE 64
+#define STAGE_TOTAL_SIZE (STAGE_BRIEF_SIZE * FLOW_SIZE)
 
 static struct task_struct *block_thread = NULL;
 static bool timer_started = false;
@@ -162,8 +162,8 @@ struct file_operations powerkey_monitor_param_proc_fops = {
 ssize_t get_last_pwkey_stage(char *buf)
 {
     if (stage_start != flow_index) {
-        int last_index = (flow_index == 0) ? (flow_size - 1) : (flow_index - 1);
-        snprintf(buf, 64, (last_index*stage_brief_size + flow_buf));
+        int last_index = (flow_index == 0) ? (FLOW_SIZE - 1) : (flow_index - 1);
+        snprintf(buf, 64, (last_index*STAGE_BRIEF_SIZE + flow_buf));
     } else {
         sprintf(buf, "");
     }
@@ -182,7 +182,7 @@ ssize_t get_pwkey_stages(char *buf)
         return 0;
     }
 
-    buf_curr = start_index*stage_brief_size + flow_buf;
+    buf_curr = start_index*STAGE_BRIEF_SIZE + flow_buf;
     POWER_MONITOR_DEBUG_PRINTK("get_pwkey_stages start_index:%d end_index:%d\n", start_index, end_index);
 
     while (start_index!= end_index)
@@ -191,11 +191,11 @@ ssize_t get_pwkey_stages(char *buf)
         strcat(buf, ",");
         POWER_MONITOR_DEBUG_PRINTK("get_pwkey_stages buf:%s\n", buf);
 
-        buf_curr += stage_brief_size;
+        buf_curr += STAGE_BRIEF_SIZE;
 
         //w lock index
         start_index++;
-        if(start_index == flow_size)
+        if(start_index == FLOW_SIZE)
         {
             start_index = 0;
             buf_curr = flow_buf;
@@ -213,10 +213,10 @@ static void print_all_buffer(void)
     int start = 0;
     t_sbuf = flow_buf;
 
-    for(;start < flow_size;start++)
+    for(;start < FLOW_SIZE;start++)
     {
          POWER_MONITOR_DEBUG_PRINTK("%s  \n", t_sbuf);
-        t_sbuf+=stage_brief_size;
+        t_sbuf+=STAGE_BRIEF_SIZE;
     }
     POWER_MONITOR_DEBUG_PRINTK("exit print_all \n");
 }
@@ -225,7 +225,7 @@ static void print_all_buffer(void)
 static ssize_t theia_powerkey_report_proc_read(struct file *file, char __user *buf,
         size_t count,loff_t *off)
 {
-    char stages[stage_total_size] = {0};
+    char stages[STAGE_TOTAL_SIZE] = {0};
     int stages_len;
 
     POWER_MONITOR_DEBUG_PRINTK("enter theia_powerkey_report_proc_read %d  %d",count,*off);
@@ -245,19 +245,19 @@ void record_stage(const char *buf)
 
     POWER_MONITOR_DEBUG_PRINTK("%s: buf:%s\n", __func__, buf);
 
-    memset(flow_buf_curr, 0, stage_brief_size);
-    snprintf(flow_buf_curr, stage_brief_size, buf);
-    flow_buf_curr+=stage_brief_size;
+    memset(flow_buf_curr, 0, STAGE_BRIEF_SIZE);
+    snprintf(flow_buf_curr, STAGE_BRIEF_SIZE, buf);
+    flow_buf_curr+=STAGE_BRIEF_SIZE;
 
     //w lock index
     flow_index++;
-    if(flow_index == flow_size){
+    if(flow_index == FLOW_SIZE){
         flow_index = 0;
         flow_buf_curr = flow_buf;
     }
     //w lock index
 
-    //flow_buf_curr+=stage_brief_size;
+    //flow_buf_curr+=STAGE_BRIEF_SIZE;
 
 }
 
@@ -265,15 +265,15 @@ static ssize_t theia_powerkey_report_proc_write(struct file *file, const char __
         size_t count,loff_t *off)
 {
 
-    char buffer[stage_brief_size] = {0};
+    char buffer[STAGE_BRIEF_SIZE] = {0};
 
     if(g_black_data.status == BLACK_STATUS_INIT || g_black_data.status == BLACK_STATUS_INIT_FAIL){
         POWER_MONITOR_DEBUG_PRINTK("%s init not finish: status = %d\n", __func__, g_black_data.status);
         return count;
     }
 
-    if (count >= stage_brief_size) {
-       count = stage_brief_size - 1;
+    if (count >= STAGE_BRIEF_SIZE) {
+       count = STAGE_BRIEF_SIZE - 1;
     }
 
     if (copy_from_user(buffer, buf, count)) {
@@ -426,10 +426,10 @@ int __init powerkey_monitor_init(void)
     //a node fo test
     //proc_create("theiaPwkTestNode", S_IRWXUGO, NULL, &theia_powerkey_test_node_proc_fops);
 
-    flow_buf = vmalloc(stage_brief_size*flow_size);
+    flow_buf = vmalloc(STAGE_BRIEF_SIZE*FLOW_SIZE);
     if (!flow_buf)
         return -ENOMEM;
-    memset(flow_buf,0,stage_brief_size*flow_size);
+    memset(flow_buf,0,STAGE_BRIEF_SIZE*FLOW_SIZE);
     flow_buf_curr = flow_buf;
 
     return 0;
