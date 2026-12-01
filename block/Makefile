@@ -10,6 +10,9 @@ obj-$(CONFIG_BLOCK) := bio.o elevator.o blk-core.o blk-tag.o blk-sysfs.o \
 			blk-mq-sysfs.o blk-mq-cpumap.o blk-mq-sched.o ioctl.o \
 			genhd.o partition-generic.o ioprio.o \
 			badblocks.o partitions/ blk-rq-qos.o
+# Android clang emits -Walign-mismatch for &rq->csd; call_single_data_t's 32-byte
+# alignment is a cache-line hint (see include/linux/smp.h), not a functional requirement.
+CFLAGS_blk-mq.o := -Wno-align-mismatch
 
 obj-$(CONFIG_BOUNCE)		+= bounce.o
 obj-$(CONFIG_BLK_SCSI_REQUEST)	+= scsi_ioctl.o
