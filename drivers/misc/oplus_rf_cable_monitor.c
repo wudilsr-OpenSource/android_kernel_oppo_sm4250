@@ -389,7 +389,7 @@ static int op_rf_cable_probe(struct platform_device *pdev)
     rc = of_property_read_u32(np, "rf_pds__support_num", &rf_data->rf_pds_support_num);
     if (rc < 0) {
         rf_data->rf_pds_support_num = 0;
-        pr_err("%s: get rf_pds__support_num error.\n", __func__);
+        pr_debug("%s: no RF PDS channels configured\n", __func__);
     } else {
         if (rf_data->rf_pds_support_num > MAX_CABLE_STS) {
             rf_data->rf_pds_support_num = MAX_CABLE_STS;
