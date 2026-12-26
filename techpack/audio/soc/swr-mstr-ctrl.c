@@ -3269,7 +3269,13 @@ static int swrm_runtime_suspend(struct device *dev)
 
 		if (swrm->clk_stop_mode0_supp) {
 			if (swrm->wake_irq > 0) {
-				enable_irq(swrm->wake_irq);
+				struct irq_data *data = irq_get_irq_data(swrm->wake_irq);
+
+				/* The first suspend can follow an auto-enabled request. */
+				mutex_lock(&swrm->irq_lock);
+				if (data && irqd_irq_disabled(data))
+					enable_irq(swrm->wake_irq);
+				mutex_unlock(&swrm->irq_lock);
 			} else if (swrm->ipc_wakeup) {
 				msm_aud_evt_blocking_notifier_call_chain(
 					SWR_WAKE_IRQ_REGISTER, (void *)swrm);
