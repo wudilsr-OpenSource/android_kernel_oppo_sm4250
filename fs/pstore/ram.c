@@ -579,7 +579,7 @@ static int ramoops_init_przs(const char *name,
 			     unsigned int *cnt, u32 sig, u32 flags)
 {
 	int err = -ENOMEM;
-	int i;
+	unsigned int i, rem_pages = 0;
 	size_t zone_sz;
 	struct persistent_ram_zone **prz_ar;
 
@@ -621,6 +621,12 @@ static int ramoops_init_przs(const char *name,
 	}
 
 	zone_sz = mem_sz / *cnt;
+	/* Distribute spare pages without shifting the console boundary. */
+	if (przs == &cxt->dprzs && zone_sz >= PAGE_SIZE &&
+	    IS_ALIGNED(*paddr | mem_sz, PAGE_SIZE)) {
+		zone_sz = round_down(zone_sz, PAGE_SIZE);
+		rem_pages = (mem_sz - zone_sz * *cnt) / PAGE_SIZE;
+	}
 	if (!zone_sz) {
 		dev_err(dev, "%s zone size == 0\n", name);
 		goto fail;
@@ -631,13 +637,15 @@ static int ramoops_init_przs(const char *name,
 		goto fail;
 
 	for (i = 0; i < *cnt; i++) {
-		prz_ar[i] = persistent_ram_new(*paddr, zone_sz, sig,
+		size_t cur_sz = zone_sz + (i < rem_pages ? PAGE_SIZE : 0);
+
+		prz_ar[i] = persistent_ram_new(*paddr, cur_sz, sig,
 						  &cxt->ecc_info,
 						  cxt->memtype, flags);
 		if (IS_ERR(prz_ar[i])) {
 			err = PTR_ERR(prz_ar[i]);
 			dev_err(dev, "failed to request %s mem region (0x%zx@0x%llx): %d\n",
-				name, record_size,
+				name, cur_sz,
 				(unsigned long long)*paddr, err);
 
 			while (i > 0) {
@@ -647,7 +655,7 @@ static int ramoops_init_przs(const char *name,
 			kfree(prz_ar);
 			goto fail;
 		}
-		*paddr += zone_sz;
+		*paddr += cur_sz;
 	}
 
 	*przs = prz_ar;
