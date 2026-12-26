@@ -394,7 +394,7 @@ static int qcom_cpufreq_hw_cpu_init(struct cpufreq_policy *policy)
 
 static struct freq_attr *qcom_cpufreq_hw_attr[] = {
 	&cpufreq_freq_attr_scaling_available_freqs,
-	&cpufreq_freq_attr_scaling_boost_freqs,
+	NULL, /* Boost frequencies, if present in any domain */
 	NULL
 };
 
@@ -445,6 +445,7 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
 				    struct cpufreq_qcom *c)
 {
 	struct device *dev = &pdev->dev, *cpu_dev;
+	struct cpufreq_frequency_table *entry;
 	void __iomem *base_freq, *base_volt;
 	u32 data, src, lval, i, core_count, prev_cc, prev_freq, cur_freq, volt;
 	u32 vc;
@@ -529,6 +530,12 @@ static int qcom_cpufreq_hw_read_lut(struct platform_device *pdev,
 
 	c->lut_max_entries = i;
 	c->table[i].frequency = CPUFREQ_TABLE_END;
+	cpufreq_for_each_valid_entry(entry, c->table) {
+		if (entry->flags & CPUFREQ_BOOST_FREQ) {
+			qcom_cpufreq_hw_attr[1] = &cpufreq_freq_attr_scaling_boost_freqs;
+			break;
+		}
+	}
 
 	if (c->skip_data.skip) {
 		pr_info("%s Skip: Index[%u], Frequency[%u], Core Count %u, Final Index %u Actual Index %u Prev_Freq[%u] Prev_Index[%u] Prev_CC[%u]\n",
