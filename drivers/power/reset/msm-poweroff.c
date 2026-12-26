@@ -87,6 +87,16 @@ static bool scm_dload_supported;
 
 static bool force_warm_reboot;
 
+static bool soda_ramoops __ro_after_init;
+
+static int __init soda_ramoops_setup(char *project)
+{
+	soda_ramoops = IS_ENABLED(CONFIG_PSTORE_RAM) && project &&
+		       !strcmp(project, "20021");
+	return 0;
+}
+early_param("androidboot.prjname", soda_ramoops_setup);
+
 /* interface for exporting attributes */
 struct reset_attribute {
 	struct attribute        attr;
@@ -521,16 +531,12 @@ static void halt_spmi_pmic_arbiter(void)
 	}
 }
 
-static void msm_restart_prepare(const char *cmd)
+static void msm_restart_prepare(const char *cmd, bool panic_dload)
 {
 	bool need_warm_reset = false;
-	/* Write download mode flags if we're panic'ing
-	 * Write download mode flags if restart_mode says so
-	 * Kill download mode if master-kill switch is set
-	 */
 
 	set_dload_mode(download_mode &&
-			(in_panic || restart_mode == RESTART_DLOAD));
+			(panic_dload || restart_mode == RESTART_DLOAD));
 
 	if (qpnp_pon_check_hard_reset_stored()) {
 		/* Set warm reset as true when device is in dload mode */
@@ -562,6 +568,9 @@ static void msm_restart_prepare(const char *cmd)
 		return;
 	}
 #endif /* OPLUS_BUG_STABILITY */
+	if (soda_ramoops && (!cmd || !*cmd || !strcmp(cmd, "shell") ||
+			     !strcmp(cmd, "normal")))
+		need_warm_reset = true;
 	if (force_warm_reboot)
 		pr_info("Forcing a warm reset of the system\n");
 
@@ -713,15 +722,19 @@ static void deassert_ps_hold(void)
 
 static void do_msm_restart(enum reboot_mode reboot_mode, const char *cmd)
 {
+	/* Soda needs a warm PS_HOLD reset without DLOAD to retain ramoops. */
+	bool panic_dload = in_panic && (!soda_ramoops ||
+					restart_mode == RESTART_DLOAD);
+
 	pr_notice("Going down for restart now\n");
 
-	msm_restart_prepare(cmd);
+	msm_restart_prepare(cmd, panic_dload);
 
 	/*
 	 * Trigger a watchdog bite here and if this fails,
 	 * device will take the usual restart path.
 	 */
-	if (WDOG_BITE_ON_PANIC && in_panic)
+	if (WDOG_BITE_ON_PANIC && panic_dload)
 		msm_trigger_wdog_bite();
 
 	scm_disable_sdi();
