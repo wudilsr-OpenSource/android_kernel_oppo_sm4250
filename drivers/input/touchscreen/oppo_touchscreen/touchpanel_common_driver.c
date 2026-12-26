@@ -7044,6 +7044,9 @@ static void tp_resume(struct device *dev)
     return;
 
 NO_NEED_RESUME:
+    /* Only a skipped resume retains the IRQ masked by early unblank. */
+    if (ts->tp_resume_order == LCD_TP_RESUME && !ts->irq_trigger_hdl_support)
+        enable_irq(ts->irq);
     ts->suspend_state = TP_SPEEDUP_RESUME_COMPLETE;
     complete(&ts->pm_complete);
 }
@@ -7342,9 +7345,6 @@ static int fb_notifier_callback(struct notifier_block *self, unsigned long event
 
                 } else if (ts->tp_resume_order == LCD_TP_RESUME) {
                     tp_resume(ts->dev);
-                    if (!ts->irq_trigger_hdl_support) {
-                        enable_irq(ts->irq);
-                    }
                 }
             }
         }
