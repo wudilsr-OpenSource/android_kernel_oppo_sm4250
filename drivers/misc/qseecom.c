@@ -9691,7 +9691,7 @@ static int qseecom_suspend(struct platform_device *pdev, pm_message_t state)
 	mutex_lock(&qsee_bw_mutex);
 	mutex_lock(&clk_access_lock);
 
-	if (qseecom.current_mode != INACTIVE) {
+	if (qseecom.support_bus_scaling && qseecom.current_mode != INACTIVE) {
 		ret = msm_bus_scale_client_update_request(
 			qseecom.qsee_perf_client, INACTIVE);
 		if (ret)
@@ -9709,12 +9709,15 @@ static int qseecom_suspend(struct platform_device *pdev, pm_message_t state)
 			clk_disable_unprepare(qclk->ce_bus_clk);
 	}
 
-	del_timer_sync(&(qseecom.bw_scale_down_timer));
-	qseecom.timer_running = false;
+	if (qseecom.support_bus_scaling) {
+		del_timer_sync(&qseecom.bw_scale_down_timer);
+		qseecom.timer_running = false;
+	}
 
 	mutex_unlock(&clk_access_lock);
 	mutex_unlock(&qsee_bw_mutex);
-	cancel_work_sync(&qseecom.bw_inactive_req_ws);
+	if (qseecom.support_bus_scaling)
+		cancel_work_sync(&qseecom.bw_inactive_req_ws);
 
 	return 0;
 }
@@ -9736,7 +9739,7 @@ static int qseecom_resume(struct platform_device *pdev)
 	else
 		mode = qseecom.cumulative_mode;
 
-	if (qseecom.cumulative_mode != INACTIVE) {
+	if (qseecom.support_bus_scaling && qseecom.cumulative_mode != INACTIVE) {
 		ret = msm_bus_scale_client_update_request(
 			qseecom.qsee_perf_client, mode);
 		if (ret)
@@ -9772,7 +9775,8 @@ static int qseecom_resume(struct platform_device *pdev)
 		}
 	}
 
-	if (qclk->clk_access_cnt || qseecom.cumulative_mode) {
+	if (qseecom.support_bus_scaling &&
+	    (qclk->clk_access_cnt || qseecom.cumulative_mode)) {
 		qseecom.bw_scale_down_timer.expires = jiffies +
 			msecs_to_jiffies(QSEECOM_SEND_CMD_CRYPTO_TIMEOUT);
 		mod_timer(&(qseecom.bw_scale_down_timer),
