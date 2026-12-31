@@ -1,0 +1,118 @@
+name: SM4250 Kernel Build Verification
+
+on:
+  push:
+    branches:
+      - 'fix/a32-*'
+  workflow_dispatch:
+
+concurrency:
+  group: sm4250-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build SM4250 (vendor/bengal-perf_defconfig)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            build-essential bc bison flex libssl-dev libelf-dev \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi \
+            cpio lz4 zstd zip device-tree-compiler python3 python-is-python3 ccache
+
+      - name: Cache ZyC Clang 13.0.1
+        id: clang-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/toolchain
+          key: zyc-clang-13.0.1-20230207-v1
+
+      - name: Download ZyC Clang 13.0.1
+        if: steps.clang-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          wget -q https://github.com/ZyCromerZ/Clang/releases/download/13.0.1-20230207-release/Clang-13.0.1-20230207.tar.gz -O clang.tar.gz
+          mkdir -p "${GITHUB_WORKSPACE}/toolchain"
+          tar xzf clang.tar.gz -C "${GITHUB_WORKSPACE}/toolchain"
+          rm -f clang.tar.gz
+
+      - name: Compile kernel, DTBs, DTBOs, and modules
+        run: |
+          set -euo pipefail
+          export PATH="${GITHUB_WORKSPACE}/toolchain/bin:${PATH}"
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export TARGET_PRODUCT=bengal
+          export KBUILD_BUILD_USER=wudilsr
+          export KBUILD_BUILD_HOST=github-actions
+
+          clang --version | head -n 1
+
+          MAKE_ARGS=(
+            O=out
+            ARCH=arm64
+            TARGET_PRODUCT=bengal
+            CC=clang
+            CLANG_TRIPLE=aarch64-linux-gnu-
+            CROSS_COMPILE=aarch64-linux-gnu-
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+            AR=llvm-ar
+            NM=llvm-nm
+            OBJCOPY=llvm-objcopy
+            OBJDUMP=llvm-objdump
+            STRIP=llvm-strip
+            LD=ld.lld
+            OEM_TARGET_PRODUCT=soda
+          )
+
+          echo "::group::defconfig"
+          make "${MAKE_ARGS[@]}" vendor/bengal-perf_defconfig
+          echo "::endgroup::"
+
+          echo "::group::Build Image.gz and dtbs"
+          make -j"$(nproc)" "${MAKE_ARGS[@]}" Image.gz dtbs 2>&1 | tee build.log
+          echo "::endgroup::"
+
+          if grep -q '=m$' out/.config || grep -q '=m$' techpack/audio/config/bengalauto.conf; then
+            echo "::group::Build modules"
+            make -j"$(nproc)" "${MAKE_ARGS[@]}" modules 2>&1 | tee -a build.log
+            make "${MAKE_ARGS[@]}" INSTALL_MOD_PATH=modules_out INSTALL_MOD_STRIP=1 modules_install
+            echo "::endgroup::"
+          fi
+
+      - name: Collect build outputs
+        run: |
+          set -euo pipefail
+          mkdir -p dist/dtbs dist/dtbos dist/modules
+          cp out/arch/arm64/boot/Image.gz dist/
+          find out/arch/arm64/boot/dts -name '*.dtb' -exec cp {} dist/dtbs/ \;
+          find out/arch/arm64/boot/dts -name '*.dtbo' -exec cp {} dist/dtbos/ \;
+          if [ -d out/modules_out ]; then
+            find out/modules_out -name '*.ko' -exec cp {} dist/modules/ \;
+          fi
+          cp out/.config dist/effective.config
+          SAFE_REF="$(echo "${GITHUB_REF_NAME}" | tr '/:' '--')"
+          echo "ARTIFACT_NAME=sm4250-${SAFE_REF}-${GITHUB_SHA::8}" >> "$GITHUB_ENV"
+          ls -lh dist/
+          echo "DTB count: $(ls -1 dist/dtbs | wc -l)"
+          echo "DTBO list:"
+          ls -1 dist/dtbos
+          echo "KO count: $(ls -1 dist/modules | wc -l)"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: |
+            dist/
+            build.log
+          retention-days: 14
