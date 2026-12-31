@@ -92,7 +92,7 @@ static bool soda_ramoops __ro_after_init;
 static int __init soda_ramoops_setup(char *project)
 {
 	soda_ramoops = IS_ENABLED(CONFIG_PSTORE_RAM) && project &&
-		       !strcmp(project, "20021");
+		       (!strcmp(project, "20021") || !strcmp(project, "20221"));
 	return 0;
 }
 early_param("androidboot.prjname", soda_ramoops_setup);
